@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holiday Pop-Up Shop Challenge</title>
+<meta name="claude:search" content="A classroom holiday business game. Students open gift boxes, answer business scenario questions, and grow a class pop-up shop's earnings toward a goal, ending with a completion badge. Works alongside a name picker or claw machine.">
+<style>
+:root{--bg:#0f2a2e;--card:#fffaf0;--ink:#14272b;--red:#a4242f;--green:#1f6b45;--gold:#f2c14e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fffaf0;font:18px/1.5 system-ui,sans-serif;padding:16px}
+main{max-width:820px;margin:0 auto}h1,h2{line-height:1.2;margin:.3em 0}
+button{font:inherit;cursor:pointer;border-radius:10px;border:2px solid transparent;padding:10px 16px}
+button:focus-visible,h2:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{text-align:center}header h1{font-size:clamp(1.7rem,5vw,2.6rem);color:var(--gold)}
+.hud{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:14px 0}
+.stat{background:var(--card);color:var(--ink);border-radius:10px;padding:8px 16px;font-weight:700}
+.bar{height:16px;background:#ffffff30;border-radius:8px;overflow:hidden}.bar div{height:100%;width:0;background:var(--gold);transition:width .6s}
+.tools{display:flex;gap:10px;justify-content:center;margin:12px 0}.tools button{background:transparent;color:#fffaf0;border-color:#fffaf0}
+</style>
+<header>
+<h1>Holiday Pop-Up Shop Challenge</h1>
+<p><strong>How to play:</strong> The Prize Claw grabs a student. That student picks a gift box, talks it over, and locks in an answer. Each correct answer earns the class shop $100. <strong>Class goal: $900.</strong></p>
+<div class="hud"><div class="stat">Shop earnings: <span id="money">$0</span></div><div class="stat">Boxes opened: <span id="count">0 of 12</span></div></div>
+<div class="bar" aria-hidden="true"><div id="fill"></div></div>
+<div class="tools"><button id="read" aria-pressed="false">Read aloud: off</button><button id="reset">New game</button></div>
+</header>
+<style>
+#board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}@media(max-width:560px){#board{grid-template-columns:repeat(3,1fr)}}
+.gift{position:relative;aspect-ratio:1;background:var(--red);color:#fff;border-color:#fffaf0;font-size:1.8rem;font-weight:800;transition:transform .2s}
+.gift:nth-child(3n+2){background:var(--green)}.gift:nth-child(3n){background:#234a8c}
+.gift::before,.gift::after{content:"";position:absolute;background:var(--gold)}
+.gift::before{left:14%;top:0;width:10%;height:100%}.gift::after{top:14%;left:0;height:10%;width:100%}
+.gift:hover:not(:disabled){transform:rotate(-4deg) scale(1.05)}
+.gift:disabled{opacity:1;background:#3b5054;cursor:default;font-size:1rem}.gift:disabled::before,.gift:disabled::after{display:none}
+</style>
+<section id="board" aria-label="Gift boxes"></section>
+<style>
+.panel{background:var(--card);color:var(--ink);border-radius:16px;padding:22px;animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.choice{display:block;width:100%;text-align:left;margin:10px 0;background:#fff;color:var(--ink);border-color:#6b7d80}
+.choice[aria-pressed=true]{border-color:#234a8c;background:#e4ecfb;font-weight:700}
+.choice.right{background:#dcf2e3;border-color:var(--green)}.choice.wrong{background:#fbe0e2;border-color:var(--red)}
+.go{background:var(--green);color:#fff;font-weight:700}.go:disabled{background:#66777a;cursor:default}
+</style>
+<section id="q" class="panel" hidden></section>
+<style>
+#end{text-align:center;margin-top:18px}#end svg{width:200px;max-width:60%;animation:pop .6s}
+</style>
+<section id="end" class="panel" hidden></section>
+<div id="live" role="status" style="position:absolute;left:-9999px"></div>
+</main>
+<script>
+// [topic, scenario, correct answer, three distractors, explanation]
+const Q=[
+["Profit","Your cocoa stand sells a cup for $3.00. Each cup costs $0.75 to make. What is the profit on one cup, before other expenses?","$2.25",["$3.00","$3.75","$0.75"],"Profit per cup is price minus cost: $3.00 − $0.75 = $2.25."],
+["Break-even","A craft fair booth costs $90. Each ornament costs $4 to make and sells for $10. How many ornaments must you sell to break even?","15",["9","23","6"],"Each sale contributes $10 − $4 = $6. Then $90 ÷ $6 = 15 ornaments."],
+["Opportunity cost","On Saturday you can earn $60 wrapping gifts or $85 selling at a craft fair. You choose the craft fair. What is your opportunity cost?","The $60 from wrapping gifts",["The $85 from the craft fair","The $25 difference","$145, the two added together"],"Opportunity cost is the value of the next best choice you gave up."],
+["Pricing","A candle costs you $8. You add a 50% markup on cost. What is the selling price?","$12",["$16","$8.50","$58"],"50% of $8 is $4, and $8 + $4 = $12."],
+["Target market","You sell holiday bandanas for dogs. Which group is your best target market?","Dog owners who like to dress up their pets",["Everyone who shops in December","People who sell pet supplies","Anyone with a social media account"],"A target market is the specific group most likely to buy."],
+["Demand","It is December 27 and you still have boxes of holiday sweaters. Demand has dropped. What is the most sensible move?","Mark down the price to clear inventory",["Raise the price to make up lost sales","Order more sweaters","Keep the price and wait for demand to jump next week"],"A lower price encourages buyers and turns leftover inventory into cash."],
+["Marketing mix","You move your booth from a back corner to the front entrance. Which of the 4 Ps did you change?","Place",["Product","Price","Promotion"],"Place covers where and how customers get the product."],
+["Cash flow","Your shop has $800 in December orders, but customers will not pay until January. Your supplier bill is due now. What problem do you have?","A cash flow problem",["A target market problem","A branding problem","A product design problem"],"Sales can look strong while the cash to pay bills has not arrived yet."],
+["Value proposition","Many shops sell mugs. Which gives customers the clearest reason to buy yours?","Personalized with any name while you wait",["We sell mugs","Mugs available in December","Our shop is also a shop that has mugs"],"A value proposition states a specific benefit that sets you apart."],
+["Discounts","A $40 gift set is on sale for 25% off. What does the customer pay, before tax?","$30",["$15","$10","$36"],"25% of $40 is $10, and $40 − $10 = $30."],
+["Credit","You put $200 of holiday supplies on a credit card. What helps you avoid paying interest on a card with a grace period?","Pay the full statement balance by the due date",["Pay only the minimum amount","Pay the balance in March","Open a second card"],"With a grace period, paying the full statement balance on time avoids purchase interest."],
+["Customer service","A customer's gift order will arrive late. What is the best response?","Apologize, give a new date, and offer a choice such as a refund",["Wait to see if the customer notices","Blame the delivery company and end the chat","Send a coupon without mentioning the delay"],"Honest updates and real options protect customer trust."]];
+const $=id=>document.getElementById(id),L="ABCD";
+let money,done,order,slots,reading=false;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const stopVoice=()=>window.speechSynthesis&&speechSynthesis.cancel();
+function say(t){$("live").textContent=t}
+function speak(t){if(!reading||!window.speechSynthesis)return;stopVoice();const u=new SpeechSynthesisUtterance(t);
+const v=speechSynthesis.getVoices();u.voice=v.find(x=>x.lang.startsWith("en")&&/natural|neural|samantha|google us/i.test(x.name))||null;u.rate=.95;speechSynthesis.speak(u)}
+function hud(){$("money").textContent="$"+money;$("count").textContent=done+" of 12";$("fill").style.width=Math.min(100,money/9)+"%"}
+function start(){stopVoice();money=0;done=0;order=shuffle([...Q.keys()]);slots=shuffle([0,0,0,1,1,1,2,2,2,3,3,3]);
+$("q").hidden=$("end").hidden=true;$("board").hidden=false;$("board").innerHTML="";
+order.forEach((qi,n)=>{const b=document.createElement("button");b.className="gift";b.textContent=n+1;b.setAttribute("aria-label","Open gift box "+(n+1));b.onclick=()=>openBox(n,b);$("board").append(b)});hud()}
+function openBox(n,box){const [topic,s,right,wrong,why]=Q[order[n]];const opts=shuffle([...wrong]);opts.splice(slots[n],0,right);
+const p=$("q");p.innerHTML=`<h2 tabindex="-1">Box ${n+1}: ${topic}</h2><p>${s}</p><div></div><button class="go" disabled>Lock in answer</button><div class="fb"></div>`;
+const list=p.querySelector("div"),go=p.querySelector(".go");let pick=null;
+opts.forEach((o,i)=>{const c=document.createElement("button");c.className="choice";c.textContent=L[i]+". "+o;c.setAttribute("aria-pressed","false");
+c.onclick=()=>{pick=i;[...list.children].forEach((x,k)=>x.setAttribute("aria-pressed",k===i));go.disabled=false};list.append(c)});
+go.onclick=()=>{const ok=pick===slots[n];if(ok)money+=100;done++;hud();go.remove();
+[...list.children].forEach((x,k)=>{x.disabled=true;if(k===slots[n]){x.classList.add("right");x.textContent+=" (correct answer)"}else if(k===pick){x.classList.add("wrong");x.textContent+=" (your answer)"}});
+box.disabled=true;box.textContent=ok?"+$100":"Opened";box.setAttribute("aria-label",`Box ${n+1} opened, ${ok?"earned $100":"no earnings"}`);
+const msg=(ok?"Sold! You earned $100. ":"Not this time. ")+why;
+const fb=p.querySelector(".fb");fb.innerHTML=`<p><strong>${msg}</strong></p><button class="go">${done===12?"See results":"Back to the gift boxes"}</button>`;
+say(msg);speak(msg);const next=fb.querySelector("button");next.focus();
+next.onclick=()=>{stopVoice();p.hidden=true;if(done===12)finish();else{$("board").hidden=false;$("board").querySelector("button:not(:disabled)").focus()}}};
+$("board").hidden=true;p.hidden=false;p.querySelector("h2").focus();speak(s+" "+opts.map((o,i)=>L[i]+". "+o).join(". "))}
+function finish(){const title=money>=900?"Holiday Shop Boss":"Holiday Shop Crew";const e=$("end");e.hidden=false;
+e.innerHTML=`<h2 tabindex="-1">${money>=900?"Goal reached!":"Shop closed for the season"}</h2><p>The class shop earned <strong>$${money}</strong> of a $900 goal.</p>
+<svg viewBox="0 0 200 200" role="img" aria-label="Completion badge: ${title}"><circle cx="100" cy="100" r="94" fill="#a4242f" stroke="#f2c14e" stroke-width="10"/><path d="M100 30l11 23 25 3-18 18 5 25-23-12-23 12 5-25-18-18 25-3z" fill="#f2c14e"/><g fill="#fff" font-weight="700" text-anchor="middle" font-family="system-ui"><text x="100" y="128" font-size="15">${title.toUpperCase()}</text><text x="100" y="152" font-size="13">Challenge Complete</text></g></svg>
+<p><strong>Exit question:</strong> Which box would change your own business idea the most, and why?</p>`;
+e.querySelector("h2").focus();say(`${title} badge earned.`)}
+$("reset").onclick=start;
+$("read").onclick=e=>{reading=!reading;e.target.setAttribute("aria-pressed",reading);e.target.textContent="Read aloud: "+(reading?"on":"off");if(!reading)stopVoice()};
+start();
+</script>
+</body>
+</html>
